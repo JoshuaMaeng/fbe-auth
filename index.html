@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>비밀번호 재설정 — Final Boss Eye 21</title>
+<style>
+  :root { --teal: #009688; --teal-dark: #00796b; --err: #d32f2f; --ok: #2e7d32; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+    background: #f5f7f8; color: #1c1c1e;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: #fff; border-radius: 16px; padding: 32px 24px;
+    width: 100%; max-width: 400px;
+    box-shadow: 0 2px 16px rgba(0,0,0,.07);
+  }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 4px; }
+  .brand em { color: var(--teal); font-style: normal; }
+  h1 { font-size: 16px; font-weight: 600; color: #555; margin-bottom: 24px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: #444; margin: 14px 0 6px; }
+  .pw-wrap { position: relative; }
+  input[type="password"], input[type="text"] {
+    width: 100%; padding: 13px 76px 13px 14px; font-size: 16px;
+    border: 1.5px solid #d9dde0; border-radius: 10px; outline: none;
+    -webkit-appearance: none;
+  }
+  input:focus { border-color: var(--teal); }
+  .toggle {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    border: 0; background: none; color: var(--teal); font-size: 13px;
+    font-weight: 600; padding: 8px; cursor: pointer;
+  }
+  .hint { font-size: 12px; color: #888; margin-top: 6px; }
+  .msg { font-size: 13px; margin-top: 14px; line-height: 1.5; display: none; }
+  .msg.error { display: block; color: var(--err); }
+  .msg.ok { display: block; color: var(--ok); }
+  button.submit {
+    width: 100%; margin-top: 22px; padding: 15px; font-size: 16px; font-weight: 700;
+    color: #fff; background: var(--teal); border: 0; border-radius: 10px; cursor: pointer;
+  }
+  button.submit:active { background: var(--teal-dark); }
+  button.submit:disabled { background: #b6c3c1; }
+  .state { text-align: center; padding: 8px 0; }
+  .state .icon { font-size: 42px; margin-bottom: 14px; }
+  .state h2 { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+  .state p { font-size: 14px; color: #666; line-height: 1.6; }
+  #loading, #expired, #done { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">Final Boss <em>Eye 21</em></div>
+  <h1>비밀번호 재설정</h1>
+
+  <!-- 확인 중 -->
+  <div id="loading" class="state"><p>링크를 확인하는 중입니다…</p></div>
+
+  <!-- 만료/무효 링크 -->
+  <div id="expired" class="state">
+    <div class="icon">⏱️</div>
+    <h2>링크가 만료됐습니다</h2>
+    <p>앱에서 다시 요청해주세요.<br>재설정 링크는 1회만 사용할 수 있습니다.</p>
+  </div>
+
+  <!-- 새 비밀번호 입력 -->
+  <form id="form" style="display:none" autocomplete="off">
+    <label for="pw1">새 비밀번호</label>
+    <div class="pw-wrap">
+      <input type="password" id="pw1" autocomplete="new-password" placeholder="8자 이상">
+      <button type="button" class="toggle" data-for="pw1">표시</button>
+    </div>
+    <label for="pw2">새 비밀번호 확인</label>
+    <div class="pw-wrap">
+      <input type="password" id="pw2" autocomplete="new-password" placeholder="한 번 더 입력">
+      <button type="button" class="toggle" data-for="pw2">표시</button>
+    </div>
+    <p class="hint">8자 이상, 이전 비밀번호와 다르게 설정해주세요.</p>
+    <p id="err" class="msg error"></p>
+    <button type="submit" class="submit" id="submitBtn">비밀번호 변경</button>
+  </form>
+
+  <!-- 완료 -->
+  <div id="done" class="state">
+    <div class="icon">✅</div>
+    <h2>비밀번호가 변경됐습니다</h2>
+    <p>앱에서 새 비밀번호로 로그인하세요.</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+(function () {
+  var SUPABASE_URL = "https://ijsjooclpukcepxtrmlh.supabase.co";
+  var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlqc2pvb2NscHVrY2VweHRybWxoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxMjY1MjcsImV4cCI6MjA5MzcwMjUyN30.ecRA6VnIM0G1Ijz-0RbT3Mz9m7WZopA_7hvFeYUUPds";
+
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id) {
+    ["loading", "expired", "form", "done"].forEach(function (s) {
+      $(s).style.display = (s === id) ? (s === "form" ? "block" : "block") : "none";
+    });
+  }
+  show("loading");
+
+  // 표시/숨김 토글
+  document.querySelectorAll(".toggle").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var input = $(btn.getAttribute("data-for"));
+      var showing = input.type === "text";
+      input.type = showing ? "password" : "text";
+      btn.textContent = showing ? "표시" : "숨김";
+    });
+  });
+
+  // 만료/오류 링크 — verify 리다이렉트가 hash 또는 query 에 error 를 실어 보냄.
+  var params = new URLSearchParams(
+    (location.hash || "").replace(/^#/, "") + "&" + location.search.replace(/^\?/, "")
+  );
+  if (params.get("error") || params.get("error_code")) {
+    show("expired");
+    return;
+  }
+
+  var client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // recovery 토큰 → 세션. detectSessionInUrl 이 hash 토큰을 수신한다.
+  var settled = false;
+  function toForm() { if (!settled) { settled = true; show("form"); } }
+  function toExpired() { if (!settled) { settled = true; show("expired"); } }
+
+  client.auth.onAuthStateChange(function (event, session) {
+    if (event === "PASSWORD_RECOVERY" || (event === "SIGNED_IN" && session)) toForm();
+  });
+  // 이미 세션이 잡혔거나(빠른 detect), 토큰이 아예 없는 직접 접속 판별.
+  setTimeout(function () {
+    client.auth.getSession().then(function (res) {
+      if (res.data && res.data.session) toForm(); else toExpired();
+    }).catch(toExpired);
+  }, 1200);
+
+  $("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var err = $("err");
+    err.className = "msg";
+    var p1 = $("pw1").value, p2 = $("pw2").value;
+    if (p1.length < 8) { err.textContent = "비밀번호는 8자 이상이어야 합니다."; err.className = "msg error"; return; }
+    if (p1 !== p2) { err.textContent = "두 입력이 일치하지 않습니다."; err.className = "msg error"; return; }
+    var btn = $("submitBtn");
+    btn.disabled = true; btn.textContent = "변경 중…";
+    client.auth.updateUser({ password: p1 }).then(function (res) {
+      if (res.error) {
+        var m = res.error.message || "";
+        if (/different from the old|same/i.test(m)) {
+          err.textContent = "이전과 다른 비밀번호를 입력해주세요.";
+        } else if (/weak|short/i.test(m)) {
+          err.textContent = "더 강한 비밀번호를 입력해주세요 (8자 이상).";
+        } else {
+          err.textContent = "변경에 실패했습니다. 링크가 만료됐다면 앱에서 다시 요청해주세요.";
+        }
+        err.className = "msg error";
+        btn.disabled = false; btn.textContent = "비밀번호 변경";
+        return;
+      }
+      client.auth.signOut().finally(function () { show("done"); });
+    });
+  });
+})();
+</script>
+</body>
+</html>
